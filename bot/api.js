@@ -87,6 +87,7 @@ function nextQid() {
 // price is only a display multiplier. If neither source quotes a token we
 // return null and the UI shows "—" rather than a fake number.
 const COGNIQ_MASTER = 'EQDOjRZ5rbSnBBvhsv4g0JNN67p89617_2pNc_AO1dTEkaNg';
+const COGNIQ_POOL_ADDRESS = 'EQC787ykiGAglkz0Bu-kJGuYgYmuNvMcAoUyb33VOy-AACbS';
 const PRICE_TTL = 300000; // 5 min
 const priceCache = new Map(); // master -> { usd, source, t }
 
