@@ -205,15 +205,14 @@ async function getPrices(masters) {
   }
 
   if (need.length) {
-  const results = await Promise.all(need.map(async (m) => {
-    if (m === COGNIQ_MASTER) {
-      const p = await cogniqPoolPrice();
-      return [m, p];
-    }
-    return [m, await gtPrice(m)];
-  }));
-  const gtMap = new Map(results);
-    const gtMap = new Map(gt);
+    const results = await Promise.all(need.map(async (m) => {
+      if (m === COGNIQ_MASTER) {
+        const p = await cogniqPoolPrice();
+        return [m, p];
+      }
+      return [m, await gtPrice(m)];
+    }));
+    const gtMap = new Map(results);
     const missing = need.filter((m) => !gtMap.get(m));
     const ston = await stonPrices(missing); // cheap batch backup
 
@@ -222,6 +221,8 @@ async function getPrices(masters) {
       priceCache.set(m, { ...rec, t: now });
       out.set(m, rec);
     }
+
+    console.log('Price update:', Array.from(out.entries()).map(([m, p]) => `${m.slice(0,8)}... -> $${p.usd} (${p.source})`).join(', '));
   }
   return out;
 }
