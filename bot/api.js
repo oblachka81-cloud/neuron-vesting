@@ -88,7 +88,7 @@ function nextQid() {
 // return null and the UI shows "—" rather than a fake number.
 const COGNIQ_MASTER = 'EQDOjRZ5rbSnBBvhsv4g0JNN67p89617_2pNc_AO1dTEkaNg';
 const COGNIQ_POOL_ADDRESS = 'EQC787ykiGAglkz0Bu-kJGuYgYmuNvMcAoUyb33VOy-AACbS';
-const PRICE_TTL = 300000; // 5 min
+const PRICE_TTL = 60000; // 1 min (Ecosystem)
 const priceCache = new Map(); // master -> { usd, source, t }
 
 function normBounceable(master) {
@@ -98,6 +98,24 @@ function normBounceable(master) {
 function normRaw(master) {
   try { return Address.parse(master).toRawString(); }
   catch { return master; }
+}
+
+// COGNIQ/TON  GeckoTerminal (Ecosystem)
+async function cogniqPoolPrice() {
+  try {
+    const r = await fetch(`https://api.geckoterminal.com/api/v2/networks/ton/pools/${COGNIQ_POOL_ADDRESS}`);
+    if (r.ok) {
+      const j = await r.json();
+      const pool = j?.data?.attributes;
+      if (pool) {
+        const price = parseFloat(pool.base_token_price_usd || '0');
+        if (price > 0) return { usd: price, source: 'gt-pool' };
+      }
+    }
+  } catch (e) {
+    console.warn('GT pool price failed', e.message);
+  }
+  return null;
 }
 
 // GT per master: prefer the most liquid pool's price for our token (base or
