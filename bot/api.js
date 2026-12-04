@@ -94,10 +94,15 @@ function normRaw(master) {
   catch { return master; }
 }
 
-// COGNIQ/USDT на STON.fi (как на бирже Ecosystem)
+// COGNIQ/USDT на STON.fi (Ecosystem)
 async function cogniqPoolPrice() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const r = await fetch(`https://api.ston.fi/v1/pools/by_market/${COGNIQ_MASTER}/${USDT_MASTER}`, 8000);
+    const r = await fetch(
+      `https://api.ston.fi/v1/pools/by_market/${COGNIQ_MASTER}/${USDT_MASTER}`,
+      { signal: ctrl.signal, headers: { Accept: 'application/json' } }
+    );
     if (r.ok) {
       const j = await r.json();
       const pool = j?.pool_list?.[0];
@@ -113,6 +118,8 @@ async function cogniqPoolPrice() {
     }
   } catch (e) {
     console.warn('STON.fi COGNIQ pool price failed', e.message);
+  } finally {
+    clearTimeout(timer);
   }
   return null;
 }
