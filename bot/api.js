@@ -205,8 +205,14 @@ async function getPrices(masters) {
   }
 
   if (need.length) {
-    // GT primary, throttled to avoid burning the free-tier 30/min on warm-up.
-    const gt = await mapLimit(need, 2, async (m) => [m, await gtPrice(m)]);
+  const results = await Promise.all(need.map(async (m) => {
+    if (m === COGNIQ_MASTER) {
+      const p = await cogniqPoolPrice();
+      return [m, p];
+    }
+    return [m, await gtPrice(m)];
+  }));
+  const gtMap = new Map(results);
     const gtMap = new Map(gt);
     const missing = need.filter((m) => !gtMap.get(m));
     const ston = await stonPrices(missing); // cheap batch backup
