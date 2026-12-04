@@ -100,20 +100,28 @@ function normRaw(master) {
   catch { return master; }
 }
 
-// COGNIQ/TON  GeckoTerminal (Ecosystem)
+// COGNIQ/USDT на STON.fi (Ecosystem)
 async function cogniqPoolPrice() {
+  const COGNIQ_MASTER = 'EQDOjRZ5rbSnBBvhsv4g0JNN67p89617_2pNc_AO1dTEkaNg';
+  const USDT_MASTER = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+  
   try {
-    const r = await fetch(`https://api.geckoterminal.com/api/v2/networks/ton/pools/${COGNIQ_POOL_ADDRESS}`);
+    const r = await fetch(`https://api.ston.fi/v1/pools/by_market/${COGNIQ_MASTER}/${USDT_MASTER}`, 8000);
     if (r.ok) {
       const j = await r.json();
-      const pool = j?.data?.attributes;
+      const pool = j?.pool_list?.[0];
       if (pool) {
-        const price = parseFloat(pool.base_token_price_usd || '0');
-        if (price > 0) return { usd: price, source: 'gt-pool' };
+        const isCog0 = (pool.token0_address || '').toLowerCase() === COGNIQ_MASTER.toLowerCase();
+        const rCog = BigInt(isCog0 ? pool.reserve0 : pool.reserve1);
+        const rUsdt = BigInt(isCog0 ? pool.reserve1 : pool.reserve0);
+        if (rCog > 0n) {
+          const price = (Number(rUsdt) / Number(rCog)) * 1000;
+          if (price > 0) return { usd: price, source: 'ston-pool' };
+        }
       }
     }
   } catch (e) {
-    console.warn('GT pool price failed', e.message);
+    console.warn('STON.fi COGNIQ pool price failed', e.message);
   }
   return null;
 }
