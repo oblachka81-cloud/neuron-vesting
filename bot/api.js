@@ -205,8 +205,11 @@ async function getPrices(masters) {
   }
 
   if (need.length) {
+    // COGNIQ: прямой запрос к живому пулу (как в Ecosystem), остальные — через gtPrice.
+    // Сравнение через normRaw, т.к. в БД master лежит в raw-формате (0:...),
+    // а константа COGNIQ_MASTER — в bounceable (EQ...), и "===" не совпал бы.
     const results = await Promise.all(need.map(async (m) => {
-      if (m === COGNIQ_MASTER) {
+      if (normRaw(m) === normRaw(COGNIQ_MASTER)) {
         const p = await cogniqPoolPrice();
         return [m, p];
       }
