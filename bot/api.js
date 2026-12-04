@@ -79,17 +79,11 @@ function nextQid() {
   return BigInt(Date.now()) * 1000n + BigInt(_qidSeq++);
 }
 
-// ===== Per-jetton price resolver (GeckoTerminal -> STON.fi -> null) =====
-// GT is PRIMARY: it aggregates pools across all indexed DEX (STON.fi, DeDust,
-// ...), so it covers tokens STON alone never sees. STON is the cheap backup
-// (one batch call, no rate limit) and an independent second opinion. No
-// liquidity gate, no phantom default: vesting is not a trading venue, the
-// price is only a display multiplier. If neither source quotes a token we
-// return null and the UI shows "—" rather than a fake number.
+// ===== Per-jetton price resolver =====
 const COGNIQ_MASTER = 'EQDOjRZ5rbSnBBvhsv4g0JNN67p89617_2pNc_AO1dTEkaNg';
-const COGNIQ_POOL_ADDRESS = 'EQC787ykiGAglkz0Bu-kJGuYgYmuNvMcAoUyb33VOy-AACbS';
-const PRICE_TTL = 60000; // 1 min (Ecosystem)
-const priceCache = new Map(); // master -> { usd, source, t }
+const USDT_MASTER = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+const PRICE_TTL = 60000; // 1 min
+const priceCache = new Map();
 
 function normBounceable(master) {
   try { return Address.parse(master).toString({ urlSafe: true, bounceable: true }); }
@@ -100,11 +94,8 @@ function normRaw(master) {
   catch { return master; }
 }
 
-// COGNIQ/USDT на STON.fi (Ecosystem)
+// COGNIQ/USDT на STON.fi (как на бирже Ecosystem)
 async function cogniqPoolPrice() {
-  const COGNIQ_MASTER = 'EQDOjRZ5rbSnBBvhsv4g0JNN67p89617_2pNc_AO1dTEkaNg';
-  const USDT_MASTER = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
-  
   try {
     const r = await fetch(`https://api.ston.fi/v1/pools/by_market/${COGNIQ_MASTER}/${USDT_MASTER}`, 8000);
     if (r.ok) {
@@ -213,9 +204,6 @@ async function getPrices(masters) {
   }
 
   if (need.length) {
-    // COGNIQ: прямой запрос к живому пулу (как в Ecosystem), остальные — через gtPrice.
-    // Сравнение через normRaw, т.к. в БД master лежит в raw-формате (0:...),
-    // а константа COGNIQ_MASTER — в bounceable (EQ...), и "===" не совпал бы.
     const results = await Promise.all(need.map(async (m) => {
       if (normRaw(m) === normRaw(COGNIQ_MASTER)) {
         const p = await cogniqPoolPrice();
@@ -225,7 +213,7 @@ async function getPrices(masters) {
     }));
     const gtMap = new Map(results);
     const missing = need.filter((m) => !gtMap.get(m));
-    const ston = await stonPrices(missing); // cheap batch backup
+    const ston = await stonPrices(missing);
 
     for (const m of need) {
       const rec = gtMap.get(m) || ston.get(m) || { usd: null, source: null };
@@ -418,12 +406,10 @@ async function addRoutes(req, res) {
         };
       }
 
-      // price_usd kept for backward compat with the old cabinet during the
-      // deploy window; the new cabinet reads `prices` and this scalar can go.
       return json(res, 200, {
         summary,
         prices,
-        price_usd: prices[COGNIQ_MASTER]?.usd ?? null,
+        price_usd: prices[normRaw(COGNIQ_MASTER)]?.usd ?? null,
       });
     } catch (e) {
       return json(res, 500, { error: e.message });
@@ -509,12 +495,9 @@ async function addRoutes(req, res) {
         return json(res, 400, { error: 'jetton_master and applicant required' });
       }
 
-      // Validate addresses up front: a malformed master would otherwise sit in
-      // the queue forever (approve throws on Address.parse and can't be cleared).
       if (!isAddr(body.jetton_master)) return json(res, 400, { error: 'invalid jetton_master' });
       if (!isAddr(body.applicant)) return json(res, 400, { error: 'invalid applicant' });
 
-      // Reject absurdly long untrusted strings before they hit the DB.
       for (const k of Object.keys(LIMITS)) {
         if (overLimit(body[k], LIMITS[k])) return json(res, 400, { error: k + ' too long' });
       }
@@ -597,7 +580,6 @@ async function addRoutes(req, res) {
         return json(res, 500, { error: 'invalid jetton_master in application' });
       }
 
-      // Resolve jetton metadata (symbol / name) from TonAPI if not given.
       let symbol = body.symbol || null;
       let name = body.name || null;
 
@@ -607,7 +589,6 @@ async function addRoutes(req, res) {
         name = name || meta.name;
       }
 
-      // 1. DB approve + whitelist upsert (with resolved metadata)
       await db.decideApplication(
         body.id,
         'approved',
@@ -625,7 +606,6 @@ async function addRoutes(req, res) {
         metadata: body.metadata || {},
       });
 
-      // 2. Prepare on-chain SetJettonWallet body for multisig.
       const factoryStr = process.env.FACTORY_ADDRESS;
       if (!factoryStr) {
         return json(res, 500, { error: 'FACTORY_ADDRESS not configured' });
